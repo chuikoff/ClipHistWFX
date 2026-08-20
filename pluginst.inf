@@ -1,0 +1,6 @@
+[plugininstall]
+description=ClipHist 0.1 — Windows clipboard history (Win+V) as a virtual folder
+type=wfx
+file=ClipHist.wfx64
+defaultdir=ClipHist
+version=0.1.0

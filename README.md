@@ -1,0 +1,77 @@
+# ClipHist 0.1
+
+<p align="center">
+  <img src="res/cliphist-128.png" width="128" height="128" alt="ClipHist icon">
+</p>
+
+**Total Commander WFX plugin** that shows the Windows clipboard history (**Win+V**) as a folder of files.
+
+Uses the public WinRT API `Clipboard.GetHistoryItemsAsync()`, not an undocumented disk cache.
+
+[![release](https://img.shields.io/github/v/release/chuikoff/ClipHistWFX)](https://github.com/chuikoff/ClipHistWFX/releases)
+
+## Install
+
+1. Download `ClipHist.zip` from [Releases](https://github.com/chuikoff/ClipHistWFX/releases).
+2. Open the zip in Total Commander — it will pick up `pluginst.inf`.
+3. Or: **Configuration → Options → Plugins → File system plugins → Add** → `ClipHist.wfx64`.
+4. Open **Network Neighborhood** → **Clipboard History**.
+
+Requires **64-bit Total Commander** and **Windows 10 1809+** / **Windows 11**. History must be on: press **Win+V**.
+
+## What it does
+
+Each history item becomes a file:
+
+| Clipboard data | File |
+| --- | --- |
+| Text | `.txt` (UTF-8) |
+| Screenshot / bitmap | `.png` |
+| HTML only | `.html` |
+| Link | `.url` |
+| Copied files | `.txt` with paths |
+
+Newest item is `01  ...`.
+
+| Key | Action |
+| --- | --- |
+| Enter | Put this item back on the current clipboard (same as clicking it in Win+V) |
+| F3 | View exported content |
+| F5 | Copy out as a real file |
+| F8 | Delete from Windows clipboard history |
+| Alt+Enter | Properties |
+| F2 | Refresh |
+
+Copy a file *into* this folder to place it on the clipboard (and therefore into history).
+
+In the TC command line, while you are in this folder:
+
+- `clear` — clear history (pinned items usually remain)
+- `help` — show the readme
+
+## Limits
+
+- Windows keeps about **25** items.
+- The public API does **not** say which items are pinned.
+- Sensitive copies may never enter history.
+- Cloud-roamed clips appear only if clipboard sync is on.
+
+## Build
+
+Visual Studio 2022 Build Tools + Windows 10/11 SDK (C++/WinRT headers).
+
+```bat
+build.bat
+```
+
+`bin\cliphist-dump.exe` prints the same history to the console.
+
+Icon source is `res/source.jpg`. Rebuild PNG/ICO with:
+
+```bat
+python tools\make_ico.py
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).

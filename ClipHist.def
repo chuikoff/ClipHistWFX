@@ -1,0 +1,20 @@
+LIBRARY "ClipHist.wfx64"
+EXPORTS
+    FsInitW
+    FsFindFirstW
+    FsFindNextW
+    FsFindClose
+    FsGetDefRootName
+    FsGetFileW
+    FsPutFileW
+    FsDeleteFileW
+    FsExecuteFileW
+    FsGetPreviewBitmapW
+    FsContentGetSupportedField
+    FsContentGetValueW
+    FsContentGetValue
+    FsContentGetSupportedFieldFlags
+    FsContentGetDefaultSortOrder
+    FsContentGetDefaultViewW
+    FsContentGetDefaultView
+    FsContentPluginUnloading

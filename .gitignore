@@ -1,0 +1,11 @@
+bin/
+dist/
+*.obj
+*.exp
+*.lib
+*.res
+*.pdb
+.vs/
+history-dump.txt
+first-item-export.txt
+first-item-export.png
