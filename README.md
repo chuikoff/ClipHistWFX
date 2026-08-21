@@ -1,4 +1,4 @@
-# ClipHist 0.1
+# ClipHist 0.1.1
 
 <p align="center">
   <img src="res/cliphist-128.png" width="128" height="128" alt="ClipHist icon">
@@ -16,12 +16,12 @@
 
 ### Установка
 
-1. Скачайте `ClipHist-0.1.0.zip` со страницы [Releases](https://github.com/chuikoff/ClipHistWFX/releases).
-2. Откройте zip в Total Commander — подхватится `pluginst.inf`.
-3. Либо: **Конфигурация → Настройки → Плагины → Плагины файловой системы → Добавить** → `ClipHist.wfx64`.
+1. Скачайте `ClipHist-0.1.1.zip` со страницы [Releases](https://github.com/chuikoff/ClipHistWFX/releases).
+2. Откройте zip в Total Commander — подхватится `pluginst.inf`. 32-битный TC ставит `ClipHist.wfx`, 64-битный — `ClipHist.wfx64`.
+3. Либо: **Конфигурация → Настройки → Плагины → Плагины файловой системы → Добавить** → `ClipHist.wfx` или `ClipHist.wfx64`.
 4. Откройте **Сетевое окружение** → **Clipboard History**.
 
-Нужен **64-битный Total Commander** и **Windows 10 1809+** / **Windows 11**. Историю буфера надо включить: нажмите **Win+V**.
+Нужен Total Commander **32- или 64-бит** и **Windows 10 1809+** / **Windows 11**. Историю буфера надо включить: нажмите **Win+V**.
 
 ### Что умеет
 
@@ -68,7 +68,7 @@ Visual Studio 2022 Build Tools + Windows 10/11 SDK (заголовки C++/WinRT
 build.bat
 ```
 
-`bin\cliphist-dump.exe` печатает ту же историю в консоль.
+Собирает `ClipHist.wfx` (x86) и `ClipHist.wfx64` (x64). `bin\cliphist-dump.exe` печатает ту же историю в консоль.
 
 Исходник иконки — `res/source.jpg`. Пересобрать PNG/ICO:
 
@@ -86,12 +86,12 @@ Uses the public WinRT API `Clipboard.GetHistoryItemsAsync()`, not an undocumente
 
 ### Install
 
-1. Download `ClipHist-0.1.0.zip` from [Releases](https://github.com/chuikoff/ClipHistWFX/releases).
-2. Open the zip in Total Commander — it will pick up `pluginst.inf`.
-3. Or: **Configuration → Options → Plugins → File system plugins → Add** → `ClipHist.wfx64`.
+1. Download `ClipHist-0.1.1.zip` from [Releases](https://github.com/chuikoff/ClipHistWFX/releases).
+2. Open the zip in Total Commander — it will pick up `pluginst.inf`. 32-bit TC installs `ClipHist.wfx`, 64-bit installs `ClipHist.wfx64`.
+3. Or: **Configuration → Options → Plugins → File system plugins → Add** → `ClipHist.wfx` or `ClipHist.wfx64`.
 4. Open **Network Neighborhood** → **Clipboard History**.
 
-Requires **64-bit Total Commander** and **Windows 10 1809+** / **Windows 11**. History must be on: press **Win+V**.
+Requires **32- or 64-bit Total Commander** and **Windows 10 1809+** / **Windows 11**. History must be on: press **Win+V**.
 
 ### What it does
 
@@ -138,7 +138,7 @@ Visual Studio 2022 Build Tools + Windows 10/11 SDK (C++/WinRT headers).
 build.bat
 ```
 
-`bin\cliphist-dump.exe` prints the same history to the console.
+Produces `ClipHist.wfx` (x86) and `ClipHist.wfx64` (x64). `bin\cliphist-dump.exe` prints the same history to the console.
 
 Icon source is `res/source.jpg`. Rebuild PNG/ICO with:
 

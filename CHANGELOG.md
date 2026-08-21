@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- 32-bit plugin: `ClipHist.wfx` (alongside `ClipHist.wfx64`)
+
 ## 0.1.0
 
 First public release.

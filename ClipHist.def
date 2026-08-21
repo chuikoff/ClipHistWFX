@@ -1,4 +1,3 @@
-LIBRARY "ClipHist.wfx64"
 EXPORTS
     FsInitW
     FsFindFirstW
