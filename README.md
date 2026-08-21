@@ -1,85 +1,87 @@
 # ClipHist 0.1
 
 <p align="center">
-  <img src="res/cliphist-128.png" width="128" height="128" alt="ClipHist icon">
+  <img src="res/cliphist-128.png" width="128" height="128" alt="Иконка ClipHist">
 </p>
 
-**Total Commander WFX plugin** that shows the Windows clipboard history (**Win+V**) as a folder of files.
+**WFX-плагин Total Commander**, который показывает историю буфера обмена Windows (**Win+V**) как папку с файлами.
 
-Uses the public WinRT API `Clipboard.GetHistoryItemsAsync()`, not an undocumented disk cache.
+Используется официальный WinRT API `Clipboard.GetHistoryItemsAsync()`, а не разбор скрытого кэша на диске.
 
 [![release](https://img.shields.io/github/v/release/chuikoff/ClipHistWFX)](https://github.com/chuikoff/ClipHistWFX/releases)
 
-## Install
+## Установка
 
-1. Download `ClipHist.zip` from [Releases](https://github.com/chuikoff/ClipHistWFX/releases).
-2. Open the zip in Total Commander — it will pick up `pluginst.inf`.
-3. Or: **Configuration → Options → Plugins → File system plugins → Add** → `ClipHist.wfx64`.
-4. Open **Network Neighborhood** → **Clipboard History**.
+1. Скачайте `ClipHist-0.1.0.zip` со страницы [Releases](https://github.com/chuikoff/ClipHistWFX/releases).
+2. Откройте zip в Total Commander — подхватится `pluginst.inf`.
+3. Либо: **Конфигурация → Настройки → Плагины → Плагины файловой системы → Добавить** → `ClipHist.wfx64`.
+4. Откройте **Сетевое окружение** → **Clipboard History**.
 
-Requires **64-bit Total Commander** and **Windows 10 1809+** / **Windows 11**. History must be on: press **Win+V**.
+Нужен **64-битный Total Commander** и **Windows 10 1809+** / **Windows 11**. Историю буфера надо включить: нажмите **Win+V**.
 
-## What it does
+## Что умеет
 
-Each history item becomes a file:
+Каждый элемент истории становится файлом:
 
-| Clipboard data | File |
+| Что скопировали | Файл |
 | --- | --- |
-| Text | `.txt` (UTF-8) |
-| Screenshot / bitmap | `.png` |
-| HTML only | `.html` |
-| Link | `.url` |
-| Copied files | `.txt` with paths |
+| Текст | `.txt` (UTF-8) |
+| Скриншот / картинка | `.png` |
+| Только HTML | `.html` |
+| Ссылка | `.url` |
+| Файлы из Проводника | `.txt` со списком путей |
 
-Newest item is `01  ...`.
+Самый новый элемент — `01  ...`.
 
-| Key | Action |
+| Клавиша | Действие |
 | --- | --- |
-| Enter | Put this item back on the current clipboard (same as clicking it in Win+V) |
-| F3 | View exported content |
-| F5 | Copy out as a real file |
-| F8 | Delete from Windows clipboard history |
-| Alt+Enter | Properties |
-| F2 | Refresh |
+| Enter | Сделать элемент текущим буфером (как клик в Win+V) |
+| F3 | Посмотреть содержимое |
+| F5 | Скопировать на диск как обычный файл |
+| F8 | Удалить из истории Windows |
+| Alt+Enter | Свойства |
+| F2 | Обновить |
 
-Copy a file *into* this folder to place it on the clipboard (and therefore into history).
+Если перекинуть файл *в* эту папку, он попадёт в буфер и в историю.
 
-In the TC command line, while you are in this folder:
+В командной строке TC, стоя в папке плагина:
 
-- `clear` — clear history (pinned items usually remain)
-- `help` — show the readme
+- `clear` — очистить историю (закреплённые обычно остаются)
+- `help` — показать справку
 
-## Limits
+## Ограничения
 
-- Windows keeps about **25** items.
-- The public API does **not** say which items are pinned.
-- Sensitive copies may never enter history.
-- Cloud-roamed clips appear only if clipboard sync is on.
+- Windows хранит около **25** элементов.
+- Публичный API **не говорит**, какой клип закреплён кнопкой-пин.
+- «Чувствительные» копирования (например часть паролей) могут не попадать в историю.
+- Облачные клипы с других устройств видны, только если включена синхронизация буфера.
 
-## Build
+## Сборка
 
-Visual Studio 2022 Build Tools + Windows 10/11 SDK (C++/WinRT headers).
+Visual Studio 2022 Build Tools + Windows 10/11 SDK (заголовки C++/WinRT).
 
 ```bat
 build.bat
 ```
 
-`bin\cliphist-dump.exe` prints the same history to the console.
+`bin\cliphist-dump.exe` печатает ту же историю в консоль.
 
-Icon source is `res/source.jpg`. Rebuild PNG/ICO with:
+Исходник иконки — `res/source.jpg`. Пересобрать PNG/ICO:
 
 ```bat
 python tools\make_ico.py
 ```
 
-## License
+## Лицензия
 
-MIT. See [LICENSE](LICENSE).
+MIT. См. [LICENSE](LICENSE).
 
-## Поддержка / Support
+## Поддержка
 
-Если модуль помог — можно поддержать автора на Boosty.  
-If this module helped you, you can support the author on Boosty:
+Если модуль помог — можно поддержать автора на Boosty:
 
-**[Поддержать на Boosty / Support on Boosty](https://boosty.to/chuikoff)**
+**[Поддержать на Boosty](https://boosty.to/chuikoff)**
 
+---
+
+**ClipHist** is a Total Commander WFX plugin that shows Windows clipboard history (Win+V) as a folder of files.
