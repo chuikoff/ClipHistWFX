@@ -75,3 +75,11 @@ python tools\make_ico.py
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## Поддержка / Support
+
+Если модуль помог — можно поддержать автора на Boosty.  
+If this module helped you, you can support the author on Boosty:
+
+**[Поддержать на Boosty / Support on Boosty](https://boosty.to/chuikoff)**
+
