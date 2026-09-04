@@ -50,10 +50,22 @@ typedef struct {
     int Attr;
 } RemoteInfoStruct;
 
+typedef int(__stdcall* tProgressProc)(int PluginNr, char* SourceName, char* TargetName, int PercentDone);
+typedef void(__stdcall* tLogProc)(int PluginNr, int MsgType, char* LogString);
+typedef BOOL(__stdcall* tRequestProc)(int PluginNr, int RequestType, char* CustomTitle,
+    char* CustomText, char* ReturnedText, int maxlen);
+
 typedef int(__stdcall* tProgressProcW)(int PluginNr, WCHAR* SourceName, WCHAR* TargetName, int PercentDone);
 typedef void(__stdcall* tLogProcW)(int PluginNr, int MsgType, WCHAR* LogString);
 typedef BOOL(__stdcall* tRequestProcW)(int PluginNr, int RequestType, WCHAR* CustomTitle,
     WCHAR* CustomText, WCHAR* ReturnedText, int maxlen);
+
+typedef struct {
+    DWORD Size;
+    DWORD PluginInterfaceVersionLow;
+    DWORD PluginInterfaceVersionHi;
+    char DefaultIniName[MAX_PATH];
+} FsDefaultParamStruct;
 
 #define ft_nomorefields 0
 #define ft_numeric_32 1

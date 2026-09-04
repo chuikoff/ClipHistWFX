@@ -118,18 +118,44 @@ bool Progress(const wchar_t* source, const wchar_t* target, int percent) {
     return g_progressProc(g_pluginNr, const_cast<wchar_t*>(source), const_cast<wchar_t*>(target), percent) == 1;
 }
 
-void CopyWideField(void* dest, const std::wstring& value, int maxlen) {
-    if (!dest || maxlen <= 0) {
+void CopyWideField(void* dest, const std::wstring& value, int maxlenBytes) {
+    if (!dest || maxlenBytes < static_cast<int>(sizeof(wchar_t))) {
         return;
     }
-    wcsncpy_s(static_cast<wchar_t*>(dest), maxlen, value.c_str(), _TRUNCATE);
+    const int maxChars = maxlenBytes / static_cast<int>(sizeof(wchar_t));
+    wcsncpy_s(static_cast<wchar_t*>(dest), maxChars, value.c_str(), _TRUNCATE);
 }
 
 void CopyAnsiField(char* dest, const std::wstring& value, int maxlen) {
     if (!dest || maxlen <= 0) {
         return;
     }
-    WideCharToMultiByte(CP_UTF8, 0, value.c_str(), -1, dest, maxlen, nullptr, nullptr);
+    WideCharToMultiByte(CP_ACP, 0, value.c_str(), -1, dest, maxlen, nullptr, nullptr);
+}
+
+std::wstring AcpToWide(const char* value) {
+    if (!value || !*value) {
+        return {};
+    }
+    const int chars = MultiByteToWideChar(CP_ACP, 0, value, -1, nullptr, 0);
+    if (chars <= 0) {
+        return {};
+    }
+    std::wstring wide(static_cast<size_t>(chars - 1), L'\0');
+    MultiByteToWideChar(CP_ACP, 0, value, -1, wide.data(), chars);
+    return wide;
+}
+
+void FindDataWToA(const WIN32_FIND_DATAW& wide, WIN32_FIND_DATAA& ansi) {
+    ZeroMemory(&ansi, sizeof(ansi));
+    ansi.dwFileAttributes = wide.dwFileAttributes;
+    ansi.ftCreationTime = wide.ftCreationTime;
+    ansi.ftLastAccessTime = wide.ftLastAccessTime;
+    ansi.ftLastWriteTime = wide.ftLastWriteTime;
+    ansi.nFileSizeHigh = wide.nFileSizeHigh;
+    ansi.nFileSizeLow = wide.nFileSizeLow;
+    WideCharToMultiByte(CP_ACP, 0, wide.cFileName, -1, ansi.cFileName, MAX_PATH, nullptr, nullptr);
+    WideCharToMultiByte(CP_ACP, 0, wide.cAlternateFileName, -1, ansi.cAlternateFileName, 14, nullptr, nullptr);
 }
 
 constexpr int kFieldType = 0;
@@ -141,13 +167,25 @@ constexpr int kFieldCount = 3;
 
 extern "C" {
 
+int __stdcall FsInit(int PluginNr, tProgressProc /*pProgressProc*/,
+    tLogProc /*pLogProc*/, tRequestProc /*pRequestProc*/) {
+    g_pluginNr = PluginNr;
+    LoadTextEncodingSettings();
+    return 0;
+}
+
 int __stdcall FsInitW(int PluginNr, tProgressProcW pProgressProcW,
     tLogProcW pLogProcW, tRequestProcW pRequestProcW) {
     g_pluginNr = PluginNr;
     g_progressProc = pProgressProcW;
     g_logProc = pLogProcW;
     g_requestProc = pRequestProcW;
+    LoadTextEncodingSettings();
     return 0;
+}
+
+void __stdcall FsSetDefaultParams(FsDefaultParamStruct* /*dps*/) {
+    LoadTextEncodingSettings();
 }
 
 void __stdcall FsGetDefRootName(char* DefRootName, int maxlen) {
@@ -177,6 +215,24 @@ HANDLE __stdcall FsFindFirstW(WCHAR* Path, WIN32_FIND_DATAW* FindData) {
     return reinterpret_cast<HANDLE>(ctx.release());
 }
 
+HANDLE __stdcall FsFindFirst(char* Path, WIN32_FIND_DATAA* FindData) {
+    if (!FindData) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return INVALID_HANDLE_VALUE;
+    }
+    std::wstring widePath = AcpToWide(Path);
+    if (widePath.empty()) {
+        widePath = L"\\";
+    }
+    WIN32_FIND_DATAW wideFind{};
+    HANDLE handle = FsFindFirstW(widePath.data(), &wideFind);
+    if (handle == INVALID_HANDLE_VALUE) {
+        return INVALID_HANDLE_VALUE;
+    }
+    FindDataWToA(wideFind, *FindData);
+    return handle;
+}
+
 BOOL __stdcall FsFindNextW(HANDLE Hdl, WIN32_FIND_DATAW* FindData) {
     auto* ctx = reinterpret_cast<FindContext*>(Hdl);
     if (!ctx || !FindData) {
@@ -188,6 +244,19 @@ BOOL __stdcall FsFindNextW(HANDLE Hdl, WIN32_FIND_DATAW* FindData) {
         return FALSE;
     }
     FillFindData(*FindData, ctx->items[ctx->index++]);
+    return TRUE;
+}
+
+BOOL __stdcall FsFindNext(HANDLE Hdl, WIN32_FIND_DATAA* FindData) {
+    if (!FindData) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    WIN32_FIND_DATAW wideFind{};
+    if (!FsFindNextW(Hdl, &wideFind)) {
+        return FALSE;
+    }
+    FindDataWToA(wideFind, *FindData);
     return TRUE;
 }
 
@@ -237,6 +306,13 @@ int __stdcall FsGetFileW(WCHAR* RemoteName, WCHAR* LocalName, int CopyFlags, Rem
     return FS_FILE_OK;
 }
 
+int __stdcall FsGetFile(char* RemoteName, char* LocalName, int CopyFlags, RemoteInfoStruct* ri) {
+    std::wstring remote = AcpToWide(RemoteName);
+    std::wstring local = AcpToWide(LocalName);
+    return FsGetFileW(remote.empty() ? nullptr : remote.data(),
+        local.empty() ? nullptr : local.data(), CopyFlags, ri);
+}
+
 int __stdcall FsPutFileW(WCHAR* LocalName, WCHAR* /*RemoteName*/, int /*CopyFlags*/) {
     if (!LocalName) {
         return FS_FILE_READERROR;
@@ -246,13 +322,15 @@ int __stdcall FsPutFileW(WCHAR* LocalName, WCHAR* /*RemoteName*/, int /*CopyFlag
     bool ok = false;
     if (IsImageFileName(LocalName)) {
         ok = PutImageFileOnClipboard(LocalName, error);
-    } else {
+    } else if (IsTextFileName(LocalName)) {
         std::wstring text;
-        if (ReadUtf8File(LocalName, text)) {
+        if (ReadTextFile(LocalName, text)) {
             ok = PutTextOnClipboard(text, error);
         } else {
-            ok = PutStorageFileOnClipboard(LocalName, error);
+            error = L"Cannot read the text file.";
         }
+    } else {
+        ok = PutStorageFileOnClipboard(LocalName, error);
     }
 
     if (!ok) {
@@ -261,6 +339,13 @@ int __stdcall FsPutFileW(WCHAR* LocalName, WCHAR* /*RemoteName*/, int /*CopyFlag
     }
     LogMessage(MSGTYPE_OPERATIONCOMPLETE, L"Copied to clipboard history");
     return FS_FILE_OK;
+}
+
+int __stdcall FsPutFile(char* LocalName, char* RemoteName, int CopyFlags) {
+    std::wstring local = AcpToWide(LocalName);
+    std::wstring remote = AcpToWide(RemoteName);
+    return FsPutFileW(local.empty() ? nullptr : local.data(),
+        remote.empty() ? nullptr : remote.data(), CopyFlags);
 }
 
 BOOL __stdcall FsDeleteFileW(WCHAR* RemoteName) {
@@ -290,6 +375,11 @@ BOOL __stdcall FsDeleteFileW(WCHAR* RemoteName) {
         return FALSE;
     }
     return TRUE;
+}
+
+BOOL __stdcall FsDeleteFile(char* RemoteName) {
+    std::wstring remote = AcpToWide(RemoteName);
+    return FsDeleteFileW(remote.empty() ? nullptr : remote.data());
 }
 
 int __stdcall FsExecuteFileW(HWND MainWin, WCHAR* RemoteName, WCHAR* Verb) {
@@ -365,6 +455,13 @@ int __stdcall FsExecuteFileW(HWND MainWin, WCHAR* RemoteName, WCHAR* Verb) {
     return FS_EXEC_ERROR;
 }
 
+int __stdcall FsExecuteFile(HWND MainWin, char* RemoteName, char* Verb) {
+    std::wstring remote = AcpToWide(RemoteName);
+    std::wstring verb = AcpToWide(Verb);
+    return FsExecuteFileW(MainWin, remote.empty() ? nullptr : remote.data(),
+        verb.empty() ? nullptr : verb.data());
+}
+
 int __stdcall FsGetPreviewBitmapW(WCHAR* RemoteName, int /*width*/, int /*height*/, HBITMAP* ReturnedBitmap) {
     if (!RemoteName || !ReturnedBitmap) {
         return FS_BITMAP_NONE;
@@ -388,6 +485,20 @@ int __stdcall FsGetPreviewBitmapW(WCHAR* RemoteName, int /*width*/, int /*height
     wcsncpy_s(RemoteName, MAX_PATH, tempPath.c_str(), _TRUNCATE);
     *ReturnedBitmap = nullptr;
     return FS_BITMAP_EXTRACT_YOURSELF_ANDDELETE | FS_BITMAP_CACHE;
+}
+
+int __stdcall FsGetPreviewBitmap(char* RemoteName, int width, int height, HBITMAP* ReturnedBitmap) {
+    if (!RemoteName || !ReturnedBitmap) {
+        return FS_BITMAP_NONE;
+    }
+    wchar_t wideName[MAX_PATH] = {};
+    MultiByteToWideChar(CP_ACP, 0, RemoteName, -1, wideName, MAX_PATH);
+    const int result = FsGetPreviewBitmapW(wideName, width, height, ReturnedBitmap);
+    const int mode = result & 0xFF;
+    if (mode == FS_BITMAP_EXTRACT_YOURSELF || mode == FS_BITMAP_EXTRACT_YOURSELF_ANDDELETE) {
+        WideCharToMultiByte(CP_ACP, 0, wideName, -1, RemoteName, MAX_PATH, nullptr, nullptr);
+    }
+    return result;
 }
 
 int __stdcall FsContentGetSupportedField(int FieldIndex, char* FieldName, char* Units, int maxlen) {
@@ -442,7 +553,7 @@ int __stdcall FsContentGetValue(char* FileName, int FieldIndex, int UnitIndex, v
         return ft_nosuchfield;
     }
     wchar_t wideName[MAX_PATH] = {};
-    MultiByteToWideChar(CP_UTF8, 0, FileName, -1, wideName, MAX_PATH);
+    MultiByteToWideChar(CP_ACP, 0, FileName, -1, wideName, MAX_PATH);
     return FsContentGetValueW(wideName, FieldIndex, UnitIndex, FieldValue, maxlen, flags);
 }
 

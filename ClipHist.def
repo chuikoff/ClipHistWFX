@@ -1,14 +1,23 @@
 EXPORTS
+    FsInit
     FsInitW
+    FsFindFirst
     FsFindFirstW
+    FsFindNext
     FsFindNextW
     FsFindClose
     FsGetDefRootName
+    FsGetFile
     FsGetFileW
+    FsPutFile
     FsPutFileW
+    FsDeleteFile
     FsDeleteFileW
+    FsExecuteFile
     FsExecuteFileW
+    FsGetPreviewBitmap
     FsGetPreviewBitmapW
+    FsSetDefaultParams
     FsContentGetSupportedField
     FsContentGetValueW
     FsContentGetValue

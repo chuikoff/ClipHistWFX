@@ -16,12 +16,20 @@ if errorlevel 1 exit /b 1
 
 copy /Y "%~dp0pluginst.inf" "%OUTDIR%\pluginst.inf" >nul
 copy /Y "%~dp0README.md" "%OUTDIR%\README.md" >nul
+copy /Y "%~dp0LICENSE" "%OUTDIR%\LICENSE" >nul
+
+set /p VER=<"%~dp0VERSION"
+set ZIP=%OUTDIR%\ClipHist-%VER%.zip
+if exist "%ZIP%" del /q "%ZIP%"
+powershell -NoProfile -Command "Compress-Archive -LiteralPath '%OUTDIR%\ClipHist.wfx','%OUTDIR%\ClipHist.wfx64','%OUTDIR%\pluginst.inf','%OUTDIR%\README.md','%OUTDIR%\LICENSE' -DestinationPath '%ZIP%' -Force"
+if errorlevel 1 exit /b 1
 
 echo.
 echo Built %OUTDIR%\ClipHist.wfx
 echo Built %OUTDIR%\ClipHist.wfx64
 echo Built %OUTDIR%\cliphist-dump.exe
 echo Built %OUTDIR%\cliphist-dump32.exe
+echo Packed %ZIP%
 exit /b 0
 
 :build
@@ -39,7 +47,7 @@ if errorlevel 1 (
 )
 
 set INCLUDES=/I"%WindowsSdkDir%Include\%WindowsSDKVersion%cppwinrt" /I"%~dp0src"
-set COMMON=/nologo /EHsc /O2 /utf-8 /std:c++20 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /DWINRT_LEAN_AND_MEAN %INCLUDES%
+set COMMON=/nologo /EHsc /O2 /MT /utf-8 /std:c++20 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /DWINRT_LEAN_AND_MEAN %INCLUDES%
 
 rc /nologo /fo "%OUTDIR%\%OBJDIR%\cliphist.res" res\cliphist.rc
 if errorlevel 1 (

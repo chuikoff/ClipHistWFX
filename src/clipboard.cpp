@@ -12,6 +12,7 @@
 #include <exception>
 #include <optional>
 #include <thread>
+#include <utility>
 
 using namespace winrt;
 using namespace winrt::Windows::ApplicationModel::DataTransfer;
@@ -24,6 +25,8 @@ namespace {
 
 constexpr wchar_t kHelpId[] = L"__help__";
 constexpr wchar_t kHelpFileName[] = L"! Readme.txt";
+
+TextFileEncoding g_textEncoding = TextFileEncoding::Utf8Bom;
 
 template <typename F>
 auto RunMta(F&& fn) -> decltype(fn()) {
@@ -460,11 +463,28 @@ std::wstring DefaultPreview(ClipKind kind) {
     }
 }
 
+uint64_t ExportedTextSize(const std::wstring& text, ClipKind kind) {
+    if (kind == ClipKind::Rtf) {
+        return WideToUtf8(text).size();
+    }
+    switch (g_textEncoding) {
+    case TextFileEncoding::Ansi: {
+        const int bytes = WideCharToMultiByte(CP_ACP, 0, text.c_str(), static_cast<int>(text.size()),
+            nullptr, 0, nullptr, nullptr);
+        return bytes > 0 ? static_cast<uint64_t>(bytes) : 0;
+    }
+    case TextFileEncoding::Utf16Le:
+        return 2 + text.size() * sizeof(wchar_t);
+    default:
+        return 3 + WideToUtf8(text).size();
+    }
+}
+
 uint64_t PayloadSize(const Payload& payload) {
     if (!payload.bytes.empty()) {
         return payload.bytes.size();
     }
-    return WideToUtf8(payload.text).size();
+    return ExportedTextSize(payload.text, payload.kind);
 }
 
 std::wstring UniqueName(std::vector<ClipEntry>& items, std::wstring name) {
@@ -500,7 +520,7 @@ ClipEntry MakeHelpEntry(bool enabled, bool roaming, const std::wstring& error) {
     entry.kind = ClipKind::Help;
     entry.isHelp = true;
     GetSystemTimeAsFileTime(&entry.timestamp);
-    entry.size = WideToUtf8(HelpText(enabled, roaming, error)).size();
+    entry.size = ExportedTextSize(HelpText(enabled, roaming, error), ClipKind::Help);
     return entry;
 }
 
@@ -513,6 +533,96 @@ bool LooksLikeImagePath(const std::wstring& path) {
     std::transform(ext.begin(), ext.end(), ext.begin(), towlower);
     return ext == L".png" || ext == L".jpg" || ext == L".jpeg" || ext == L".bmp" ||
         ext == L".gif" || ext == L".tif" || ext == L".tiff" || ext == L".webp";
+}
+
+bool LooksLikeTextPath(const std::wstring& path) {
+    const size_t dot = path.find_last_of(L'.');
+    if (dot == std::wstring::npos) {
+        return false;
+    }
+    std::wstring ext = path.substr(dot);
+    std::transform(ext.begin(), ext.end(), ext.begin(), towlower);
+    return ext == L".txt" || ext == L".text" || ext == L".html" || ext == L".htm" ||
+        ext == L".url" || ext == L".rtf" || ext == L".csv" || ext == L".json" ||
+        ext == L".md" || ext == L".xml" || ext == L".ini" || ext == L".log" ||
+        ext == L".css" || ext == L".js" || ext == L".bat" || ext == L".cmd" ||
+        ext == L".ps1" || ext == L".reg" || ext == L".svg";
+}
+
+TextFileEncoding ParseTextFileEncoding(std::wstring value) {
+    std::transform(value.begin(), value.end(), value.begin(), towlower);
+    if (value == L"ansi" || value == L"acp" || value == L"windows-1251" || value == L"cp1251") {
+        return TextFileEncoding::Ansi;
+    }
+    if (value == L"utf-16" || value == L"utf16" || value == L"utf-16le") {
+        return TextFileEncoding::Utf16Le;
+    }
+    return TextFileEncoding::Utf8Bom;
+}
+
+bool HasNul(const std::string& bytes) {
+    return bytes.find('\0') != std::string::npos;
+}
+
+std::wstring AcpToWide(const std::string& bytes) {
+    if (bytes.empty()) {
+        return {};
+    }
+    const int chars = MultiByteToWideChar(CP_ACP, 0, bytes.data(), static_cast<int>(bytes.size()), nullptr, 0);
+    if (chars <= 0) {
+        return {};
+    }
+    std::wstring wide(static_cast<size_t>(chars), L'\0');
+    MultiByteToWideChar(CP_ACP, 0, bytes.data(), static_cast<int>(bytes.size()), wide.data(), chars);
+    return wide;
+}
+
+std::string WideToAcp(const std::wstring& wide) {
+    if (wide.empty()) {
+        return {};
+    }
+    const int bytes = WideCharToMultiByte(CP_ACP, 0, wide.c_str(), static_cast<int>(wide.size()),
+        nullptr, 0, nullptr, nullptr);
+    if (bytes <= 0) {
+        return {};
+    }
+    std::string out(static_cast<size_t>(bytes), '\0');
+    WideCharToMultiByte(CP_ACP, 0, wide.c_str(), static_cast<int>(wide.size()),
+        out.data(), bytes, nullptr, nullptr);
+    return out;
+}
+
+std::optional<std::wstring> Utf8ToWideStrict(const std::string& utf8) {
+    if (utf8.empty()) {
+        return std::wstring{};
+    }
+    const int chars = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8.data(),
+        static_cast<int>(utf8.size()), nullptr, 0);
+    if (chars <= 0) {
+        return std::nullopt;
+    }
+    std::wstring wide(static_cast<size_t>(chars), L'\0');
+    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8.data(),
+        static_cast<int>(utf8.size()), wide.data(), chars);
+    return wide;
+}
+
+bool ReadAllBytes(const std::wstring& path, std::string& bytes) {
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+    const DWORD size = GetFileSize(file, nullptr);
+    bytes.assign(size == INVALID_FILE_SIZE ? 0 : size, '\0');
+    DWORD read = 0;
+    const BOOL ok = bytes.empty() ? TRUE : ReadFile(file, bytes.data(), size, &read, nullptr);
+    CloseHandle(file);
+    if (!ok) {
+        return false;
+    }
+    bytes.resize(read);
+    return true;
 }
 
 } // namespace
@@ -613,6 +723,118 @@ bool IsImageFileName(const std::wstring& path) {
     return LooksLikeImagePath(path);
 }
 
+bool IsTextFileName(const std::wstring& path) {
+    return LooksLikeTextPath(path);
+}
+
+void SetTextFileEncoding(TextFileEncoding encoding) {
+    g_textEncoding = encoding;
+}
+
+TextFileEncoding GetTextFileEncoding() {
+    return g_textEncoding;
+}
+
+void LoadTextEncodingSettings() {
+    HMODULE module = nullptr;
+    if (!GetModuleHandleExW(
+            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            reinterpret_cast<LPCWSTR>(&LoadTextEncodingSettings), &module) ||
+        !module) {
+        return;
+    }
+    wchar_t path[MAX_PATH] = {};
+    if (!GetModuleFileNameW(module, path, MAX_PATH)) {
+        return;
+    }
+    std::wstring ini(path);
+    const size_t dot = ini.find_last_of(L'.');
+    if (dot != std::wstring::npos && ini.find_last_of(L"\\/") < dot) {
+        ini.resize(dot);
+    }
+    ini += L".ini";
+    wchar_t value[64] = {};
+    GetPrivateProfileStringW(L"ClipHist", L"TextEncoding", L"utf-8", value, 64, ini.c_str());
+    g_textEncoding = ParseTextFileEncoding(value);
+}
+
+bool WriteTextFile(const std::wstring& path, const std::wstring& text) {
+    switch (g_textEncoding) {
+    case TextFileEncoding::Ansi: {
+        const std::string bytes = WideToAcp(text);
+        return WriteBytes(path, bytes.data(), static_cast<DWORD>(bytes.size()));
+    }
+    case TextFileEncoding::Utf16Le: {
+        const unsigned char bom[] = { 0xFF, 0xFE };
+        HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+            FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file == INVALID_HANDLE_VALUE) {
+            return false;
+        }
+        DWORD written = 0;
+        BOOL ok = WriteFile(file, bom, 2, &written, nullptr);
+        if (ok && !text.empty()) {
+            ok = WriteFile(file, text.data(), static_cast<DWORD>(text.size() * sizeof(wchar_t)),
+                &written, nullptr);
+        }
+        CloseHandle(file);
+        return ok == TRUE;
+    }
+    default:
+        return WriteUtf8File(path, text);
+    }
+}
+
+bool ReadTextFile(const std::wstring& path, std::wstring& text) {
+    std::string bytes;
+    if (!ReadAllBytes(path, bytes)) {
+        return false;
+    }
+    if (bytes.size() >= 3 &&
+        static_cast<unsigned char>(bytes[0]) == 0xEF &&
+        static_cast<unsigned char>(bytes[1]) == 0xBB &&
+        static_cast<unsigned char>(bytes[2]) == 0xBF) {
+        auto converted = Utf8ToWideStrict(bytes.substr(3));
+        if (!converted) {
+            return false;
+        }
+        text = std::move(*converted);
+        return true;
+    }
+    if (bytes.size() >= 2 &&
+        static_cast<unsigned char>(bytes[0]) == 0xFF &&
+        static_cast<unsigned char>(bytes[1]) == 0xFE) {
+        const size_t chars = (bytes.size() - 2) / sizeof(wchar_t);
+        text.assign(reinterpret_cast<const wchar_t*>(bytes.data() + 2), chars);
+        return true;
+    }
+    if (bytes.size() >= 2 &&
+        static_cast<unsigned char>(bytes[0]) == 0xFE &&
+        static_cast<unsigned char>(bytes[1]) == 0xFF) {
+        if (bytes.size() % 2 != 0) {
+            return false;
+        }
+        text.resize((bytes.size() - 2) / 2);
+        for (size_t i = 0; i < text.size(); ++i) {
+            const auto hi = static_cast<unsigned char>(bytes[2 + i * 2]);
+            const auto lo = static_cast<unsigned char>(bytes[3 + i * 2]);
+            text[i] = static_cast<wchar_t>((hi << 8) | lo);
+        }
+        return true;
+    }
+    if (!HasNul(bytes)) {
+        if (auto converted = Utf8ToWideStrict(bytes)) {
+            text = std::move(*converted);
+            return true;
+        }
+    }
+    if (HasNul(bytes)) {
+        return false;
+    }
+    text = AcpToWide(bytes);
+    return true;
+}
+
 std::wstring HelpText(bool enabled, bool roaming, const std::wstring& error) {
     std::wstring text;
     text += L"Windows clipboard history (Win+V) as a Total Commander folder.\r\n\r\n";
@@ -640,6 +862,9 @@ std::wstring HelpText(bool enabled, bool roaming, const std::wstring& error) {
     text += L"Command line in this folder:\r\n";
     text += L"  clear       Clear history (pinned items usually stay)\r\n";
     text += L"  help        Show this file\r\n\r\n";
+    text += L"Optional ClipHist.ini next to the plugin:\r\n";
+    text += L"  [ClipHist]\r\n";
+    text += L"  TextEncoding=utf-8    (utf-8 | ansi | utf-16)\r\n\r\n";
     text += L"Limits: Windows 10 1809+ / Windows 11, typically 25 items, no pin flag in the public API.\r\n";
     return text;
 }
@@ -725,7 +950,11 @@ HistorySnapshot LoadHistory() {
                     try {
                         auto bmpRef = content.GetBitmapAsync().get();
                         auto stream = bmpRef.OpenReadAsync().get();
-                        entry.size = stream.Size();
+                        try {
+                            entry.size = EncodePng(stream).size();
+                        } catch (...) {
+                            entry.size = stream.Size();
+                        }
                     } catch (...) {
                         entry.size = 0;
                     }
@@ -770,7 +999,32 @@ HistorySnapshot LoadHistory() {
 
 bool SaveEntryToFile(const std::wstring& id, const std::wstring& localPath, std::wstring& error) {
     if (id == kHelpId) {
-        return WriteUtf8File(localPath, HelpText(true, false, {}));
+        bool enabled = false;
+        bool roaming = false;
+        std::wstring statusError;
+        try {
+            const auto flags = RunMta([] {
+                bool en = false;
+                bool roam = false;
+                try {
+                    en = Clipboard::IsHistoryEnabled();
+                } catch (...) {
+                }
+                try {
+                    roam = Clipboard::IsRoamingEnabled();
+                } catch (...) {
+                }
+                return std::pair<bool, bool>{en, roam};
+            });
+            enabled = flags.first;
+            roaming = flags.second;
+            if (!enabled) {
+                statusError = L"Clipboard history is disabled. Press Win+V and turn it on.";
+            }
+        } catch (...) {
+            statusError = ExceptionMessage();
+        }
+        return WriteTextFile(localPath, HelpText(enabled, roaming, statusError));
     }
     try {
         auto payload = RunMta([&] {
@@ -793,7 +1047,11 @@ bool SaveEntryToFile(const std::wstring& id, const std::wstring& localPath, std:
         if (!payload.bytes.empty()) {
             return WriteBytes(localPath, payload.bytes.data(), static_cast<DWORD>(payload.bytes.size()));
         }
-        return WriteUtf8File(localPath, payload.text);
+        if (payload.kind == ClipKind::Rtf) {
+            const std::string rtf = WideToUtf8(payload.text);
+            return WriteBytes(localPath, rtf.data(), static_cast<DWORD>(rtf.size()));
+        }
+        return WriteTextFile(localPath, payload.text);
     } catch (...) {
         error = ExceptionMessage();
         return false;
@@ -877,6 +1135,12 @@ bool PutTextOnClipboard(const std::wstring& text, std::wstring& error) {
         return false;
     }
     void* locked = GlobalLock(mem);
+    if (!locked) {
+        GlobalFree(mem);
+        CloseClipboard();
+        error = L"Out of memory.";
+        return false;
+    }
     memcpy(locked, text.c_str(), bytes);
     GlobalUnlock(mem);
     if (!SetClipboardData(CF_UNICODETEXT, mem)) {
