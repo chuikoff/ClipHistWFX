@@ -103,7 +103,7 @@ python tools\make_ico.py
 
 ### Лицензия
 
-MIT — см. [LICENSE](LICENSE).
+MIT, текст в файле [LICENSE](LICENSE).
 
 ---
 
@@ -194,7 +194,7 @@ python tools\make_ico.py
 
 ### License
 
-MIT — see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).
 
 ---
 
